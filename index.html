@@ -398,7 +398,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
     <button class="rail-b" id="creditsBtn" type="button" title="Credits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
   </nav>
   <section class="mm">
-    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v32</div></header>
+    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v33</div></header>
     <div class="mm-tabs" id="modePick" role="tablist" aria-label="Game mode"></div>
     <div class="mm-info"><span id="modeInfo"></span></div>
     <div class="mm-maps" id="mapPick" aria-label="Map"></div>
@@ -3044,7 +3044,7 @@ $('#tbGo').addEventListener('click',strikeConfirm);
 $('#tbCancel').addEventListener('click',()=>strikeClose(true));
 
 /* ================= cheat codes (solo only) ================= */
-const CHEATS={speed:1,used:false,god:false,pro:false,ammo:false,jump:1,jet:false,ghost:0,hunt:false,huntT:0,ts:1,fog0:null,forceAlert:false};let cheatBuf='';
+const CHEATS={speed:1,used:false,god:false,pro:false,aim:false,ammo:false,jump:1,jet:false,ghost:0,hunt:false,huntT:0,ts:1,fog0:null,forceAlert:false};let cheatBuf='';
 function giveWeapon(id){const w=WEAPONS[id];P.inv[w.slot]=id;P.ammo[id]={mag:w.mag,res:w.reserve};switchWeapon(id,true);return w.name+' and full ammo';}
 function setWeather(kind){const f=scene.fog;if(!f)return 'No fog here';if(!CHEATS.fog0)CHEATS.fog0={n:f.near,f:f.far,c:f.color.getHex()};const o=CHEATS.fog0,rain=$('#rain');
   if(rain)rain.hidden=kind!=='storm';
@@ -3054,13 +3054,13 @@ function setWeather(kind){const f=scene.fog;if(!f)return 'No fog here';if(!CHEAT
 const CHEAT_INFO=[
   ['ASPIRINE','Full health'],['PRECIOUSPROTECTION','Vest and helmet'],['HESOYAM','Health armor and max cash'],['IFIWEREARICHMAN','Max cash'],
   ['THUGSTOOLS','AK-47 with full ammo'],['PROFESSIONALTOOLS','Sniper with full ammo'],['NUTTERTOOLS','Shotgun with full ammo'],['GETTHEBIGGUN','Revolver with full ammo'],
-  ['FULLCLIP','Infinite ammo toggle'],['PROFESSIONALKILLER','No recoil and perfect aim toggle'],['GESUNDHEIT','God mode toggle'],
+  ['FULLCLIP','Infinite ammo toggle'],['PROFESSIONALKILLER','No recoil and perfect aim toggle'],['AIMBOT','Aimbot toggle · locks onto the nearest enemy you can see'],['GESUNDHEIT','God mode toggle'],
   ['BIGBANG','Airstrike on every bot'],['PANZER','Airstrike ready'],
   ['YOUWONTTAKEMEALIVE','Bots always hunt you toggle'],['LEAVEMEALONE','Bots cannot see you for 25 s'],
   ['COMEFLYWITHME','Low gravity toggle'],['ROCKETMAN','Jetpack · hold Space in the air'],['HOPINGIRL','Super jump toggle'],['SPEEDFREAK','Speed boost toggle'],
   ['BOOOOORING','Slow motion toggle'],['ONSPEED','Fast game toggle'],
   ['ALOVELYDAY','Clear weather'],['CANTSEEATHING','Thick fog'],['CATSANDDOGS','Storm and rain'],['CHEATSOFF','Reset every cheat']];
-function cheatsOff(keepFog){GRAV=20;Object.assign(CHEATS,{speed:1,god:false,pro:false,ammo:false,jump:1,jet:false,ghost:0,hunt:false,ts:1});if(keepFog){CHEATS.fog0=null;const r=$('#rain');if(r)r.hidden=true;}else setWeather('clear');}
+function cheatsOff(keepFog){GRAV=20;Object.assign(CHEATS,{speed:1,god:false,pro:false,aim:false,ammo:false,jump:1,jet:false,ghost:0,hunt:false,ts:1});if(keepFog){CHEATS.fog0=null;const r=$('#rain');if(r)r.hidden=true;}else setWeather('clear');}
 const tgl=(k,on,off)=>{CHEATS[k]=!CHEATS[k];return CHEATS[k]?on:off;};
 const CHEAT_LIST={
   ASPIRINE:()=>{P.hp=100;return 'Health restored';},
@@ -3073,6 +3073,7 @@ const CHEAT_LIST={
   GETTHEBIGGUN:()=>giveWeapon('h50'),
   FULLCLIP:()=>tgl('ammo','Infinite ammo on','Infinite ammo off'),
   PROFESSIONALKILLER:()=>tgl('pro','No recoil and perfect aim on','Normal aim'),
+  AIMBOT:()=>{CHEATS.aim=!CHEATS.aim;return CHEATS.aim?'Aimbot on · locks onto the nearest enemy head':'Aimbot off';},
   GESUNDHEIT:()=>tgl('god','God mode on','God mode off'),
   PANZER:()=>{if(!strikeMode())return 'Airstrike not allowed in this mode';STRIKE.streak=STRIKE.need;STRIKE.ready=true;strikeHud();return 'Airstrike ready · press G';},
   BIGBANG:()=>{if(!strikeMode())return 'Airstrike not allowed in this mode';let n=0;for(const b of (BOTS.length?BOTS:[bot])){if(b&&b.alive&&!b.off){strikeLaunch(b.p.x,b.p.z,true);n++;}}return n?'Strikes inbound on '+n+' target'+(n>1?'s':''):'No targets';},
@@ -3089,7 +3090,15 @@ const CHEAT_LIST={
   CATSANDDOGS:()=>setWeather('storm'),
   CHEATSOFF:()=>{cheatsOff();return 'All cheats reset';}};
 function cheatsUI(){return [{k:'_c0',t:'note',label:'How it works',hint:'Type a code while playing a solo match. Not available in friend matches.'}].concat(CHEAT_INFO.map(([c,d])=>({k:'_c_'+c,t:'note',label:c,hint:d})));}
-function stepCheats(dt){if(CHEATS.ghost>0)CHEATS.ghost=Math.max(0,CHEATS.ghost-dt);
+function stepAimbot(dt){if(!CHEATS.aim||state!=='live'||!P.alive||buyOpen||MP.on||SQON)return;
+  const eye=camera.position;let best=null,bd=1e9;
+  for(const b of (BOTS.length?BOTS:[bot])){if(!b||!b.alive||b.off)continue;const h=targetPoint(b,'head'),c=targetPoint(b,'chest');const t=los(eye,h)?h:los(eye,c)?c:null;if(!t)continue;const d=eye.distanceTo(t);if(d<bd){bd=d;best=t;}}
+  if(!best)return;
+  const dx=best.x-eye.x,dy=best.y-eye.y,dz=best.z-eye.z;
+  let ty=Math.atan2(-dx,-dz)-P.recoilY-CF.o.y,tp=Math.atan2(dy,Math.hypot(dx,dz))-P.recoilP-CF.o.p;
+  let dyw=ty-P.yaw;dyw=Math.atan2(Math.sin(dyw),Math.cos(dyw));
+  const k=1-Math.exp(-22*dt);P.yaw+=dyw*k;P.pitch=clamp(P.pitch+(tp-P.pitch)*k,-1.5,1.5);}
+function stepCheats(dt){stepAimbot(dt);if(CHEATS.ghost>0)CHEATS.ghost=Math.max(0,CHEATS.ghost-dt);
   if(CHEATS.hunt&&state==='live'&&P.alive){CHEATS.huntT-=dt;if(CHEATS.huntT<=0){CHEATS.huntT=2.2;CHEATS.forceAlert=true;try{eachBot(()=>botAlert(P.p,2));}finally{CHEATS.forceAlert=false;}}}}
 document.addEventListener('keydown',e=>{
   if(!inGame()||MP.on||SQON||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;
@@ -3409,7 +3418,7 @@ async function boot(){
 })();
   initRoom().then(()=>{const sm=/^#squad-([A-Z0-9]{4})$/i.exec(location.hash);if(sm&&!touchOnly){openFriends();$('#sqCode').value=sm[1].toUpperCase();sqJoinLobby(sm[1]);return;}const m=/^#join-([A-Z0-9]{4})$/i.exec(location.hash);if(m&&MP.room&&!touchOnly){openFriends();$('#mpCode').value=m[1].toUpperCase();mpJoin(m[1]);}});
   requestAnimationFrame(frame);
-  window.__qd={WEAPONS,dims:()=>[W,H,S],STRIKE,strikeEarn,strikeOpen,strikeLaunch,rinfo:()=>renderer.info,SQ,sqOn:()=>SQON,sqStartHost,sqHostLobby,sqJoinLobby,keys,MS,damage,BOTS,playerFire,setPausedDbg:setPaused,MP,settings,setSetting,mpHost,mpJoin,openFriends,openSettings,dbg:{gripHand,curlFingers,handFrame,restorePose,orientHand,twoBoneIK,wpos,solveVMArms,setPaused,animBotReal,animBotDeathReal,vmRecoil,updateVM},vmCam,vmScene,vmRoot,REAL,RTX,GUNSPEC,ARMS:()=>ARMS,P,bot,get state(){return state;},set state(v){state=v;},scene,camera,vmModels,WEAPONS,beginPlay,startMatch,grid,settings,setScopeDbg:setScope,vm,get now(){return now;}};
+  window.__qd={CHEATS,los,targetPoint,camera,WEAPONS,dims:()=>[W,H,S],STRIKE,strikeEarn,strikeOpen,strikeLaunch,rinfo:()=>renderer.info,SQ,sqOn:()=>SQON,sqStartHost,sqHostLobby,sqJoinLobby,keys,MS,damage,BOTS,playerFire,setPausedDbg:setPaused,MP,settings,setSetting,mpHost,mpJoin,openFriends,openSettings,dbg:{gripHand,curlFingers,handFrame,restorePose,orientHand,twoBoneIK,wpos,solveVMArms,setPaused,animBotReal,animBotDeathReal,vmRecoil,updateVM},vmCam,vmScene,vmRoot,REAL,RTX,GUNSPEC,ARMS:()=>ARMS,P,bot,get state(){return state;},set state(v){state=v;},scene,camera,vmModels,WEAPONS,beginPlay,startMatch,grid,settings,setScopeDbg:setScope,vm,get now(){return now;}};
 }
 boot().catch(err=>{console.error(err);const e=$('#bootErr');e.hidden=false;e.textContent='Could not start the game: '+(err&&err.message?err.message:err);});
 </script>
