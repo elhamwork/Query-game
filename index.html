@@ -399,7 +399,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
     <button class="rail-b" id="creditsBtn" type="button" title="Credits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
   </nav>
   <section class="mm">
-    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v34</div></header>
+    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v35</div></header>
     <div class="mm-tabs" id="modePick" role="tablist" aria-label="Game mode"></div>
     <div class="mm-info"><span id="modeInfo"></span></div>
     <div class="mm-maps" id="mapPick" aria-label="Map"></div>
@@ -2223,7 +2223,7 @@ function mpEnd(){if(SQ.net)sqLeave();MP.on=false;clearInterval(MP.sendTimer);MP.
 function oppLeft(){if(!MP.on)return;const nm=oppName();if(state!=='over'){banner(nm+' left','Match ended','neutral',3);MP.ended=true;matchOver(nm+' left the match');}}
 function startMatchMP(){
   if(MP.on)return;const host=MP.role==='host';if(!host&&!(MP.g&&MP.g.rd>=1))return;
-  MP.on=true;MP.ended=false;strikeReset();
+  MP.on=true;MP.ended=false;MP.czSeen=false;cheatsOff(true);strikeReset();
   for(const b of BOTS){if(b!==BOTS[0]){b.off=true;b.alive=false;if(b.rig)b.rig.root.visible=false;}}bot=BOTS[0];bot.chaser=false;bot.surrender=false;if(bot.rig)bot.rig.root.visible=true;$('#objective').hidden=true;if(MS.beacon)MS.beacon.visible=false;$('#vig').style.opacity='';
   if(host){MP.rw=settings.rounds;MP.sm=settings.smoney;MP.rt=settings.rtime;}else{MP.rw=MP.g.rw||8;MP.sm=MP.g.sm||10000;MP.rt=MP.g.rt||95;}
   const op=MP.peers.find(p=>p.peer===MP.opp),ost=op&&op.presence&&op.presence.st;
@@ -2264,7 +2264,7 @@ function onHostG(g){
 function sendState(){
   if(!MP.room||!MP.on)return;
   const st={r:MP.rd,x:r2(P.p.x),y:r2(P.p.y),z:r2(P.p.z),yw:r3(P.yaw),pt:r3(P.pitch),cr:r2(P.crouch),w:P.cur,a:P.alive?1:0,hp:Math.max(0,P.hp),
-    vx:r2((P.av||P.v).x),vz:r2((P.av||P.v).z),rl:P.reloading>0?1:0,fs:MP.shotN,fo:MP.shotInfo,hits:MP.myHits,kb:MP.kb,as:STRIKE.out,k:P.kills,d:P.deaths};
+    vx:r2((P.av||P.v).x),vz:r2((P.av||P.v).z),rl:P.reloading>0?1:0,fs:MP.shotN,fo:MP.shotInfo,hits:MP.myHits,kb:MP.kb,as:STRIKE.out,k:P.kills,d:P.deaths,cz:CHEATS.used?1:0};
   const patch={st,nick:myNick()};
   if(MP.role==='host'){const tl=state==='live'?roundT:phaseT;patch.g={rd:MP.rd,ph:state==='over'?'over':state,tl:Math.max(0,Math.round(tl*10)/10),sp:[score.p,score.b],win:MP.lastWin,why:MP.lastWhy,rw:MP.rw,sm:MP.sm,rt:MP.rt};}
   MP.room.presence(patch).catch(()=>{});
@@ -2305,6 +2305,7 @@ function updateRemote(dt){
   B.v.set(+s.vx||0,0,+s.vz||0);if(WEAPONS[s.w])B.cur=s.w;B.reloading=s.rl&&!WEAPONS[B.cur].melee?WEAPONS[B.cur].reload*.5:0;
   const lt=sn[sn.length-1].s;if(typeof lt.hp==='number')B.hp=lt.hp;
   if(lt.r===MP.rd&&lt.a===0&&B.alive)onOppDeath(lt.kb);
+  if(lt.cz&&!MP.czSeen){MP.czSeen=true;try{banner('Heads up',oppName()+' is using cheat codes','neutral',2.4);}catch(_){}}
   const fs=+lt.fs||0;if(fs>MP.oppShotN){const n=Math.min(fs-MP.oppShotN,3);MP.oppShotN=fs;remoteShotFX(lt,n);}else if(fs<MP.oppShotN)MP.oppShotN=fs;
   if(Array.isArray(lt.as)&&lt.as[0]>STRIKE.seen){STRIKE.seen=lt.as[0];if(lt.as[3]===MP.rd&&state==='live')strikeLaunch(+lt.as[1]||0,+lt.as[2]||0,false);}
   if(Array.isArray(lt.hits))for(const h of lt.hits){if(!Array.isArray(h)||!(h[0]>MP.seenHit))continue;MP.seenHit=h[0];
@@ -3084,15 +3085,15 @@ const CHEAT_LIST={
   ROCKETMAN:()=>tgl('jet','Jetpack on · hold Space in the air','Jetpack off'),
   HOPINGIRL:()=>{CHEATS.jump=CHEATS.jump>1?1:1.9;return CHEATS.jump>1?'Super jump on':'Jump normal';},
   SPEEDFREAK:()=>{CHEATS.speed=CHEATS.speed>1?1:1.5;return CHEATS.speed>1?'Speed boost on':'Speed normal';},
-  BOOOOORING:()=>{CHEATS.ts=CHEATS.ts<1?1:.45;return CHEATS.ts<1?'Slow motion on':'Normal speed';},
-  ONSPEED:()=>{CHEATS.ts=CHEATS.ts>1?1:1.6;return CHEATS.ts>1?'Fast game on':'Normal speed';},
+  BOOOOORING:()=>{if(MP.on)return 'Not in friend matches (timers must match)';CHEATS.ts=CHEATS.ts<1?1:.45;return CHEATS.ts<1?'Slow motion on':'Normal speed';},
+  ONSPEED:()=>{if(MP.on)return 'Not in friend matches (timers must match)';CHEATS.ts=CHEATS.ts>1?1:1.6;return CHEATS.ts>1?'Fast game on':'Normal speed';},
   ALOVELYDAY:()=>setWeather('clear'),
   CANTSEEATHING:()=>setWeather('fog'),
   CATSANDDOGS:()=>setWeather('storm'),
   CHEATSOFF:()=>{cheatsOff();return 'All cheats reset';}};
-function cheatsUI(){return [{k:'_c0',t:'note',label:'How it works',hint:'Type a code while playing a solo match. Not available in friend matches.'}].concat(CHEAT_INFO.map(([c,d])=>({k:'_c_'+c,t:'note',label:c,hint:d})));}
-function stepAimbot(dt){const tag=$('#aimTag');if(tag)tag.hidden=!(CHEATS.aim&&inGame()&&!MP.on&&!SQON);
-  if(!CHEATS.aim||state!=='live'||!P.alive||buyOpen||paused||MP.on||SQON)return;
+function cheatsUI(){return [{k:'_c0',t:'note',label:'How it works',hint:'Type a code while playing a solo match or a friend 1v1. Not in 2v2 squads. Slow motion and fast game are solo only. Your friend sees a message when you use cheats.'}].concat(CHEAT_INFO.map(([c,d])=>({k:'_c_'+c,t:'note',label:c,hint:d})));}
+function stepAimbot(dt){const tag=$('#aimTag');if(tag)tag.hidden=!(CHEATS.aim&&inGame()&&!SQON);
+  if(!CHEATS.aim||state!=='live'||!P.alive||buyOpen||paused||SQON)return;
   const eye=camera.position;let best=null,bd=1e9,vis=false;
   for(const b of (BOTS.length?BOTS:[bot])){if(!b||!b.alive||b.off)continue;const h=targetPoint(b,'head'),c=targetPoint(b,'chest');let t=los(eye,h)?h:los(eye,c)?c:null;const v=!!t;if(!t)t=c;const d=eye.distanceTo(t)+(v?0:500);if(d<bd){bd=d;best=t;vis=v;}}
   if(!best)return;
@@ -3104,7 +3105,7 @@ function stepAimbot(dt){const tag=$('#aimTag');if(tag)tag.hidden=!(CHEATS.aim&&i
 function stepCheats(dt){stepAimbot(dt);if(CHEATS.ghost>0)CHEATS.ghost=Math.max(0,CHEATS.ghost-dt);
   if(CHEATS.hunt&&state==='live'&&P.alive){CHEATS.huntT-=dt;if(CHEATS.huntT<=0){CHEATS.huntT=2.2;CHEATS.forceAlert=true;try{eachBot(()=>botAlert(P.p,2));}finally{CHEATS.forceAlert=false;}}}}
 document.addEventListener('keydown',e=>{
-  if(!inGame()||MP.on||SQON||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;
+  if(!inGame()||SQON||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;const tg=e.target&&e.target.tagName;if(tg==='INPUT'||tg==='TEXTAREA')return;
   if(!/^[a-zA-Z]$/.test(e.key))return;cheatBuf=(cheatBuf+e.key.toUpperCase()).slice(-24);
   for(const k in CHEAT_LIST){if(cheatBuf.endsWith(k)){cheatBuf='';if(!P.alive)return;const msg=CHEAT_LIST[k]();CHEATS.used=true;try{sClick(.25,1500);}catch(_){}banner('Cheat activated',msg,'win',2.2);refreshHUD(true);return;}}});
 
