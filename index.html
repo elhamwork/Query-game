@@ -369,6 +369,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
     </div>
   </div>
   <div class="cash"><b id="money">$10000</b><small id="buyhint">Press B to buy</small></div>
+  <div id="aimTag" hidden style="position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:30;padding:3px 12px;border:1px solid #ff5a4a;color:#ff5a4a;font:700 12px/1.4 system-ui;letter-spacing:.2em;background:#0008;pointer-events:none">AIMBOT</div>
   <div class="ammo" id="ammoBox"><small id="wname">P9 Sidearm</small><div><b id="mag">12</b><span id="res">/ 120</span></div><span class="rl" id="rl" hidden>Reloading</span></div>
   <div id="xhair" class="xh"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
   <div id="hitm"><i></i><i></i><i></i><i></i></div>
@@ -398,7 +399,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
     <button class="rail-b" id="creditsBtn" type="button" title="Credits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
   </nav>
   <section class="mm">
-    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v33</div></header>
+    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v34</div></header>
     <div class="mm-tabs" id="modePick" role="tablist" aria-label="Game mode"></div>
     <div class="mm-info"><span id="modeInfo"></span></div>
     <div class="mm-maps" id="mapPick" aria-label="Map"></div>
@@ -3054,7 +3055,7 @@ function setWeather(kind){const f=scene.fog;if(!f)return 'No fog here';if(!CHEAT
 const CHEAT_INFO=[
   ['ASPIRINE','Full health'],['PRECIOUSPROTECTION','Vest and helmet'],['HESOYAM','Health armor and max cash'],['IFIWEREARICHMAN','Max cash'],
   ['THUGSTOOLS','AK-47 with full ammo'],['PROFESSIONALTOOLS','Sniper with full ammo'],['NUTTERTOOLS','Shotgun with full ammo'],['GETTHEBIGGUN','Revolver with full ammo'],
-  ['FULLCLIP','Infinite ammo toggle'],['PROFESSIONALKILLER','No recoil and perfect aim toggle'],['AIMBOT','Aimbot toggle · locks onto the nearest enemy you can see'],['GESUNDHEIT','God mode toggle'],
+  ['FULLCLIP','Infinite ammo toggle'],['PROFESSIONALKILLER','No recoil and perfect aim toggle'],['AIMBOT','Aimbot toggle · turns to the nearest enemy and auto fires when it can see them'],['GESUNDHEIT','God mode toggle'],
   ['BIGBANG','Airstrike on every bot'],['PANZER','Airstrike ready'],
   ['YOUWONTTAKEMEALIVE','Bots always hunt you toggle'],['LEAVEMEALONE','Bots cannot see you for 25 s'],
   ['COMEFLYWITHME','Low gravity toggle'],['ROCKETMAN','Jetpack · hold Space in the air'],['HOPINGIRL','Super jump toggle'],['SPEEDFREAK','Speed boost toggle'],
@@ -3073,7 +3074,7 @@ const CHEAT_LIST={
   GETTHEBIGGUN:()=>giveWeapon('h50'),
   FULLCLIP:()=>tgl('ammo','Infinite ammo on','Infinite ammo off'),
   PROFESSIONALKILLER:()=>tgl('pro','No recoil and perfect aim on','Normal aim'),
-  AIMBOT:()=>{CHEATS.aim=!CHEATS.aim;return CHEATS.aim?'Aimbot on · locks onto the nearest enemy head':'Aimbot off';},
+  AIMBOT:()=>{CHEATS.aim=!CHEATS.aim;return CHEATS.aim?'Aimbot on · auto aim and auto fire':'Aimbot off';},
   GESUNDHEIT:()=>tgl('god','God mode on','God mode off'),
   PANZER:()=>{if(!strikeMode())return 'Airstrike not allowed in this mode';STRIKE.streak=STRIKE.need;STRIKE.ready=true;strikeHud();return 'Airstrike ready · press G';},
   BIGBANG:()=>{if(!strikeMode())return 'Airstrike not allowed in this mode';let n=0;for(const b of (BOTS.length?BOTS:[bot])){if(b&&b.alive&&!b.off){strikeLaunch(b.p.x,b.p.z,true);n++;}}return n?'Strikes inbound on '+n+' target'+(n>1?'s':''):'No targets';},
@@ -3090,14 +3091,16 @@ const CHEAT_LIST={
   CATSANDDOGS:()=>setWeather('storm'),
   CHEATSOFF:()=>{cheatsOff();return 'All cheats reset';}};
 function cheatsUI(){return [{k:'_c0',t:'note',label:'How it works',hint:'Type a code while playing a solo match. Not available in friend matches.'}].concat(CHEAT_INFO.map(([c,d])=>({k:'_c_'+c,t:'note',label:c,hint:d})));}
-function stepAimbot(dt){if(!CHEATS.aim||state!=='live'||!P.alive||buyOpen||MP.on||SQON)return;
-  const eye=camera.position;let best=null,bd=1e9;
-  for(const b of (BOTS.length?BOTS:[bot])){if(!b||!b.alive||b.off)continue;const h=targetPoint(b,'head'),c=targetPoint(b,'chest');const t=los(eye,h)?h:los(eye,c)?c:null;if(!t)continue;const d=eye.distanceTo(t);if(d<bd){bd=d;best=t;}}
+function stepAimbot(dt){const tag=$('#aimTag');if(tag)tag.hidden=!(CHEATS.aim&&inGame()&&!MP.on&&!SQON);
+  if(!CHEATS.aim||state!=='live'||!P.alive||buyOpen||paused||MP.on||SQON)return;
+  const eye=camera.position;let best=null,bd=1e9,vis=false;
+  for(const b of (BOTS.length?BOTS:[bot])){if(!b||!b.alive||b.off)continue;const h=targetPoint(b,'head'),c=targetPoint(b,'chest');let t=los(eye,h)?h:los(eye,c)?c:null;const v=!!t;if(!t)t=c;const d=eye.distanceTo(t)+(v?0:500);if(d<bd){bd=d;best=t;vis=v;}}
   if(!best)return;
   const dx=best.x-eye.x,dy=best.y-eye.y,dz=best.z-eye.z;
   let ty=Math.atan2(-dx,-dz)-P.recoilY-CF.o.y,tp=Math.atan2(dy,Math.hypot(dx,dz))-P.recoilP-CF.o.p;
   let dyw=ty-P.yaw;dyw=Math.atan2(Math.sin(dyw),Math.cos(dyw));
-  const k=1-Math.exp(-22*dt);P.yaw+=dyw*k;P.pitch=clamp(P.pitch+(tp-P.pitch)*k,-1.5,1.5);}
+  const k=1-Math.exp(-(vis?30:12)*dt);P.yaw+=dyw*k;P.pitch=clamp(P.pitch+(tp-P.pitch)*k,-1.5,1.5);
+  if(vis&&Math.abs(dyw)<.05&&Math.abs(tp-P.pitch)<.05&&!P.reloading){const w=WEAPONS[P.cur];if(w&&!w.melee&&P.ammo[P.cur]&&P.ammo[P.cur].mag>0)playerFire();}}
 function stepCheats(dt){stepAimbot(dt);if(CHEATS.ghost>0)CHEATS.ghost=Math.max(0,CHEATS.ghost-dt);
   if(CHEATS.hunt&&state==='live'&&P.alive){CHEATS.huntT-=dt;if(CHEATS.huntT<=0){CHEATS.huntT=2.2;CHEATS.forceAlert=true;try{eachBot(()=>botAlert(P.p,2));}finally{CHEATS.forceAlert=false;}}}}
 document.addEventListener('keydown',e=>{
