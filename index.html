@@ -101,6 +101,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--sand);outline-o
 #dmgdir.on{opacity:.85;transition:none}
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(234,81,78,.55));opacity:0;transition:opacity .6s}
 #vig.on{opacity:1;transition:none}
+.ammo.low #mag{color:#ff5a4a;animation:lowAmmo .7s steps(1) infinite}@keyframes lowAmmo{50%{opacity:.45}}
 #rain{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(103deg,rgba(205,218,232,0) 0 7px,rgba(205,218,232,.2) 7px 8px,rgba(205,218,232,0) 8px 17px);background-size:200px 200px;animation:rainfall .32s linear infinite;opacity:.55}@keyframes rainfall{to{background-position:-40px 200px}}
 #bcOv{position:absolute;inset:0;pointer-events:none;font:600 clamp(11px,1.5vw,16px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;color:rgba(255,255,255,.88);text-shadow:0 0 3px rgba(0,0,0,.8),0 1px 0 rgba(0,0,0,.6);z-index:1}
 #bcOv[data-on='0']{display:none}
@@ -397,7 +398,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
     <button class="rail-b" id="creditsBtn" type="button" title="Credits"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button>
   </nav>
   <section class="mm">
-    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v31</div></header>
+    <header class="mm-head"><h1 class="logo">Quarry<span>Duel</span></h1><div class="eyebrow">Browser build · v32</div></header>
     <div class="mm-tabs" id="modePick" role="tablist" aria-label="Game mode"></div>
     <div class="mm-info"><span id="modeInfo"></span></div>
     <div class="mm-maps" id="mapPick" aria-label="Map"></div>
@@ -515,7 +516,7 @@ kbd{font:600 12px/1 var(--hud);color:var(--ink);background:rgba(236,228,210,.08)
       <section class="mp-card"><h3>Host</h3><p>Your friend joins with your rules: <span id="mpRules"></span>. Change them in Settings, Game.</p><button class="play" id="mpHost" type="button">Host match</button> <button class="ghost" id="mpQuick" type="button" title="Find another player on this map and mode">Quick match</button></section>
       <section class="mp-card"><h3>Join</h3><div id="mpList" class="mp-list"><p class="dim">No open matches yet.</p></div>
         <div class="mp-code"><input id="mpCode" class="txt" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Match code"><button class="ghost" id="mpJoin" type="button">Join</button></div></section>
-      <section class="mp-card"><h3>2v2 squad</h3><p>Up to 4 friends in one match. Teams of 2. First team to 25 kills.</p><button class="play" id="sqHost" type="button">Host 2v2</button>
+      <section class="mp-card"><h3>2v2 squad</h3><p>2 to 4 friends. Teams of 2. With 3 players it is 2v1 and the solo team needs fewer kills.</p><button class="play" id="sqHost" type="button">Host 2v2</button>
         <div class="mp-code"><input id="sqCode" class="txt" maxlength="4" placeholder="CODE" autocomplete="off" aria-label="Squad code"><button class="ghost" id="sqJoin" type="button">Join 2v2</button></div></section>
     </div>
     <div class="mp-wait" id="sqWait" hidden><span>2v2 lobby. Code</span><b id="sqCodeShow">----</b><button class="ghost" id="sqInvite" type="button">Copy invite link</button><button class="play" id="sqStart" type="button" style="min-width:0;padding:10px 18px;font-size:17px">Start match</button><button class="ghost" id="sqCancel" type="button">Cancel</button><div id="sqRoster" style="flex-basis:100%;font-size:14px;opacity:.9"></div></div>
@@ -1841,7 +1842,8 @@ function inaccuracy(e,w){
   return (base*(1-.55*ak))+mv*(1-.3*ak)+air+w.perShot*Math.min(e.shotIdx,12)*(1-.25*ak);
 }
 function kick(e,w){if(e===P&&CHEATS.pro)return;const i=e.shotIdx;const v=w.kick*(i<=1?.55:i<=9?1:.42);let h;
-  if(i<=3)h=(Math.random()-.5)*w.hkick;else if(i<=11)h=-w.hkick*.85+(Math.random()-.5)*w.hkick*.6;else h=Math.sin(i*.7)*w.hkick*1.6;
+  const wk=w.id.charCodeAt(0)*3+w.id.charCodeAt(1)*7,hs=()=>{const x=Math.sin((i+1)*12.9898+wk*78.233)*43758.5453;return x-Math.floor(x)-.5;};/* same spray pattern every time so it can be learned */
+  if(i<=3)h=hs()*w.hkick;else if(i<=11)h=-w.hkick*.85+hs()*w.hkick*.6;else h=Math.sin(i*.7)*w.hkick*1.6;
   e.recoilP=Math.min(e.recoilP+v,.24);e.recoilY+=h;}
 function targetPoint(e,part){return part==='head'?V3(e.p.x,e.p.y+e.eye-.02,e.p.z):V3(e.p.x,e.p.y+e.eye-.38,e.p.z);}
 
@@ -2068,21 +2070,35 @@ function peerErr(e){const t=e&&e.type;if(t==='peer-unavailable')return'No match 
 let SQON=false;
 const SQ={net:null,role:null,code:null,roster:[],sc:[0,0],lk:null,hits:[],hitSeq:0,lastSend:0,lastLobby:0,hostAt:0,live:false,over:false};
 function makeSquadNet(){
-  const me='sq'+Math.random().toString(36).slice(2,9);const peers=new Map();let topic=null,mine={},seq=0,lastPub=0,dirty=false,cs=[],iv=0;
+  const me='sq'+Math.random().toString(36).slice(2,9);const peers=new Map();let topic=null,mine={},seq=0,lastPub=0,lastDirect=0,dirtyD=false,dirtyB=false,cs=[],iv=0;
   const urls=qdBrokers(/mqttlocal/.test(location.search)?['ws://127.0.0.1:9001']:['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io:443/mqtt','wss://test.mosquitto.org:8081']);
-  const pub=()=>{lastPub=performance.now();dirty=false;const m=JSON.stringify({id:me,n:++seq,p:mine});for(const c of cs)if(c.connected){try{c.publish(topic,m,{qos:0});}catch(e){}}};
-  const api={me,peers,up:0,set(patch){Object.assign(mine,patch);dirty=true;},
-    start(code){topic='qd1/'+PEER_PREFIX+'sq/'+code;
+  /* direct WebRTC mesh: lowest latency path. The broker still carries the lobby and acts as a backup. */
+  const direct=new Map();let pr=null,prTry=0;
+  const popts=/peerlocal/.test(location.search)?{host:'127.0.0.1',port:9000,path:'/qd',secure:false,debug:0}:{debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}],iceCandidatePoolSize:4}};
+  const ingest=(d,viaDirect)=>{if(!d||!d.id||d.id===me||!d.p||typeof d.p!=='object')return;const id=String(d.id).slice(0,24);const o=peers.get(id);if(o&&d.n<=o.n&&o.n-d.n<300)return;peers.set(id,{pr:d.p,n:d.n,at:performance.now(),first:o?o.first:performance.now(),dr:viaDirect||(o&&o.dr&&performance.now()-o.drAt<1500)?1:0,drAt:viaDirect?performance.now():(o?o.drAt:0)});};
+  const adopt=(c,id)=>{c.on('open',()=>{direct.set(id,c);});c.on('data',d=>{if(d&&typeof d==='object')ingest(d,true);});c.on('close',()=>{if(direct.get(id)===c)direct.delete(id);});c.on('error',()=>{});};
+  const startPeer=()=>{if(pr||prTry>=3||/nopeer/.test(location.search)||typeof Peer==='undefined')return;prTry++;
+    try{pr=new Peer(PEER_PREFIX+'sqp-'+me,popts);pr.on('connection',c=>{const id=String(c.peer||'').replace(PEER_PREFIX+'sqp-','');adopt(c,id);});
+      pr.on('error',()=>{});pr.on('disconnected',()=>{try{if(pr&&!pr.destroyed)pr.reconnect();}catch(e){}});}catch(e){pr=null;}};
+  const linkUp=()=>{if(!pr||!pr.open)return;for(const [id,o] of peers){if(direct.has(id)||!o.pr)continue;if(me<id&&!(o.tryAt&&performance.now()-o.tryAt<4000)){o.tryAt=performance.now();try{const c=pr.connect(PEER_PREFIX+'sqp-'+id,{reliable:false,serialization:'json'});adopt(c,id);}catch(e){}}}};
+  const pubDirect=()=>{lastDirect=performance.now();dirtyD=false;const m={id:me,n:++seq,p:mine};for(const [id,c] of direct){if(c.open){try{c.send(m);}catch(e){}}}};
+  const pub=()=>{lastPub=performance.now();dirtyB=false;const m=JSON.stringify({id:me,n:++seq,p:mine});for(const c of cs)if(c.connected){try{c.publish(topic,m,{qos:0});}catch(e){}}};
+  const api={me,peers,up:0,direct,set(patch){Object.assign(mine,patch);dirtyD=dirtyB=true;},
+    start(code){topic='qd1/'+PEER_PREFIX+'sq/'+code;startPeer();
       for(const u of urls){try{const c=qdConnect(u,{clientId:'qds'+me+Math.random().toString(36).slice(2,5),clean:true,connectTimeout:6000,reconnectPeriod:3000,keepalive:30},topic);cs.push(c);
-        c.on('connect',()=>{c.subscribe(topic,{qos:0});dirty=true;});c.on('error',()=>{});
-        c.on('message',(t,m)=>{if(t!==topic)return;let d;try{d=JSON.parse(m.toString());}catch(e){return;}if(!d||!d.id||d.id===me||!d.p||typeof d.p!=='object')return;const id=String(d.id).slice(0,24);const o=peers.get(id);if(o&&d.n<=o.n&&o.n-d.n<300)return;peers.set(id,{pr:d.p,n:d.n,at:performance.now(),first:o?o.first:performance.now()});});}catch(e){}}
-      iv=setInterval(()=>{const t=performance.now();api.up=cs.filter(c=>c.connected).length;if((dirty&&t-lastPub>=60)||t-lastPub>900)pub();for(const [id,o] of peers)if(t-o.at>12000)peers.delete(id);},30);},
-    stop(){clearInterval(iv);for(const c of cs){try{c.end(true);}catch(e){}}cs=[];peers.clear();}};
+        c.on('connect',()=>{c.subscribe(topic,{qos:0});dirtyB=true;});c.on('error',()=>{});
+        c.on('message',(t,m)=>{if(t!==topic)return;let d;try{d=JSON.parse(m.toString());}catch(e){return;}ingest(d,false);});}catch(e){}}
+      iv=setInterval(()=>{const t=performance.now();api.up=cs.filter(c=>c.connected).length;linkUp();
+        let all=direct.size>0;for(const [id,o] of peers){const c=direct.get(id);if(!c||!c.open){all=false;break;}}
+        if(dirtyD&&t-lastDirect>=33&&direct.size)pubDirect();
+        if(all){if(t-lastPub>700)pub();dirtyB=false;}else if((dirtyB&&t-lastPub>=60)||t-lastPub>900)pub();
+        for(const [id,o] of peers)if(t-o.at>12000)peers.delete(id);},16);},
+    stop(){clearInterval(iv);for(const c of cs){try{c.end(true);}catch(e){}}cs=[];for(const [,c] of direct){try{c.close();}catch(e){}}direct.clear();if(pr){try{pr.destroy();}catch(e){}pr=null;}peers.clear();}};
   return api;}
 const sqMsg=(t,bad=true)=>mpMsg(t,bad);
 function sqRender(){const el=$('#sqRoster');if(!el)return;const me=SQ.net&&SQ.net.me;el.textContent='';
   const t=[[],[]];for(const r of SQ.roster)t[r[2]].push(r[1]+(r[0]===me?' (you)':''));
-  el.textContent='Team A: '+(t[0].join(', ')||'-')+'   Team B: '+(t[1].join(', ')||'-')+'   ·   '+SQ.roster.length+' of 4';}
+  el.textContent='Team A: '+(t[0].join(', ')||'-')+'   Team B: '+(t[1].join(', ')||'-')+'   ·   '+SQ.roster.length+' of 4'+(SQ.roster.length===3?'   ·   2v1 · the smaller team needs fewer kills':'');}
 function sqOpen(role,code){
   if(!window.mqtt&&!qdServerUrl()){sqMsg('2v2 needs the internet relay and it did not load. Reload the page.');return false;}
   if(SQ.net||MP.role||QM)return false;if(MISSION||MAPID==='house'){sqMsg('Pick Classic or Team 5v5 mode first. 2v2 does not work with mission maps.');return false;}
@@ -2127,11 +2143,12 @@ function sqBegin(g){
   $('#feed').innerHTML='';for(const m of FX.decals)m.visible=false;
   const idx=g.r.findIndex(r=>r[0]===n.me);sqSpawn(idx);P.pitch=0;P.deathT=0;state='freeze';phaseT=4;roundT=480;buyUntil=now+18;
   $('#dead').classList.remove('on');$('#killcard').hidden=true;setScope(0);vm.drawT=0;
-  banner('2v2 · Team '+(me[2]?'B':'A'),'First team to '+TEAM_TARGET+' · press B to buy','neutral',2.6);sCue('start');refreshHUD(true);requestLock();canvas.focus();}
+  banner((g.r.length===3?'3 players · Team ':'2v2 · Team ')+(me[2]?'B':'A'),'Your team needs '+sqTarget(me[2])+' kills · press B to buy','neutral',2.6);sCue('start');refreshHUD(true);requestLock();canvas.focus();}
 function sqSpawn(idx){const base=P.sqT===0?SPAWN_P:SPAWN_B,sg=P.sqT===0?1:-1;const offs=[[0,0],[-2,0],[2,0],[-4,0],[4,0],[0,-2],[-2,-2],[2,-2]];
   let pos=base.clone();for(let k=0;k<offs.length;k++){const o=offs[((idx|0)+k)%offs.length];const x=base.x+o[0],z=base.z+o[1]*sg;if(cellH(Math.floor(x/S),Math.floor(z/S))===0){pos=V3(x,0,z);break;}}
   spawnEnt(P,pos,P.sqT===0?0:Math.PI);}
 function sqRespawn(){sqSpawn((Math.random()*8)|0);P.pitch=0;P.deathT=0;P.hp=100;P.armor=Math.max(P.armor,50);fillKit(P);vm.drawT=0;buyUntil=now+10;SQ.kb=null;$('#dead').classList.remove('on');$('#killcard').hidden=true;setScope(0);refreshHUD(true);}
+function sqTarget(t){const c=[0,0];for(const r of SQ.roster)if(r[2]===0||r[2]===1)c[r[2]]++;const mx=Math.max(c[0],c[1],1);return c[t]>0?Math.max(5,Math.round(TEAM_TARGET*c[t]/mx)):TEAM_TARGET;}
 function sqScoreEvent(vt,kt){if(vt!==kt&&(kt===0||kt===1))SQ.sc[kt]++;}
 function sqHit(t,wid,part,dist,dir,heavy){
   SQ.hitSeq++;SQ.hits=[...SQ.hits,[SQ.hitSeq,t.peerId,wid,part,Math.round(dist*10)/10,r3(dir.x),r3(dir.y),r3(dir.z),heavy?1:0]].slice(-16);
@@ -2153,7 +2170,7 @@ function sqUpdateRemote(e,dt){
   if(pe&&pe.pr&&pe.pr.st&&pe.n!==e.lastN){e.lastN=pe.n;e.sn.push({t:performance.now(),s:pe.pr.st});if(e.sn.length>40)e.sn.shift();}
   const sn=e.sn;
   if(!sn.length){return;}
-  const rt=performance.now()-100;let a=sn[sn.length-1],b=a;
+  const rt=performance.now()-(pe&&pe.dr?75:125);let a=sn[sn.length-1],b=a;
   for(let i=sn.length-1;i>0;i--){if(sn[i-1].t<=rt){a=sn[i-1];b=sn[i];break;}if(i===1){a=sn[0];b=sn[0];}}
   const k=b.t>a.t?clamp((rt-a.t)/(b.t-a.t),0,1):1,s=b.s,sa=a.s,L=(x,y)=>lerp(+x||0,+y||0,k);
   if(e.alive){e.p.set(L(sa.x,s.x),L(sa.y,s.y),L(sa.z,s.z));if(b===sn[sn.length-1]&&rt>b.t){const ex=Math.min(rt-b.t,120)/1000;e.p.x+=(+s.vx||0)*ex;e.p.z+=(+s.vz||0)*ex;}e.aimYaw=(+sa.yw||0)+wrapPi((+s.yw||0)-(+sa.yw||0))*k;e.aimPitch=clamp(L(sa.pt,s.pt),-1.5,1.5);e.crouch=clamp(L(sa.cr,s.cr),0,1);e.eye=lerp(1.62,1.12,e.crouch);
@@ -2178,10 +2195,10 @@ function sqTick(dt){
     if(host){SQ.hostAt=t;const g=host[1].pr.g;if(g){if(Array.isArray(g.sc)){SQ.sc=[g.sc[0]|0,g.sc[1]|0];}if(Array.isArray(g.r)){SQ.roster=g.r;sqSyncRoster();}if(g.ph==='over'&&state!=='over')sqFinish();}}
     else if(t-SQ.hostAt>8000&&state!=='over'){sqFinish('The host left the match');}}
   score.p=SQ.sc[P.sqT];score.b=SQ.sc[1-P.sqT];
-  if(SQ.role==='host'&&state==='live'&&(SQ.sc[0]>=TEAM_TARGET||SQ.sc[1]>=TEAM_TARGET))sqEnd();
+  if(SQ.role==='host'&&state==='live'&&(SQ.sc[0]>=sqTarget(0)||SQ.sc[1]>=sqTarget(1)))sqEnd();
   for(const e of BOTS){if(!e.peerId||e.off)continue;if(!n.peers.has(e.peerId)&&t-(e.goneAt||(e.goneAt=t))>12000){e.peerId=null;e.sqUsed=false;e.off=true;e.alive=false;if(e.rig)e.rig.root.visible=false;continue;}if(n.peers.has(e.peerId))e.goneAt=0;sqUpdateRemote(e,dt);}
   if(!P.alive&&state==='live'){P.respawnT-=dt;if(P.respawnT<=0)sqRespawn();}
-  if(t-SQ.lastSend>=45){SQ.lastSend=t;
+  if(t-SQ.lastSend>=33){SQ.lastSend=t;
     const st={x:r2(P.p.x),y:r2(P.p.y),z:r2(P.p.z),yw:r3(P.yaw),pt:r3(P.pitch),cr:r2(P.crouch),w:P.cur,a:P.alive?1:0,hp:Math.max(0,P.hp),vx:r2((P.av||P.v).x),vz:r2((P.av||P.v).z),rl:P.reloading>0?1:0,fs:MP.shotN,fo:MP.shotInfo,hits:SQ.hits,kb:SQ.kb||null,d:P.deaths};
     const patch={st};if(SQ.role==='host')patch.g={ph:state==='over'?'over':'live',r:SQ.roster,map:MAPID,sc:SQ.sc};n.set(patch);}
 }
@@ -2903,7 +2920,7 @@ function setT(id,v){if(hudCache[id]!==v){hudCache[id]=v;const e=document.getElem
 function refreshHUD(force){
   if(force)for(const k in hudCache)delete hudCache[k];
   const w=WEAPONS[P.cur],a=P.ammo[P.cur];
-  setT('sP',String(score.p));setT('sB',String(score.b));setT('rnd',TEAM?'First to '+TEAM_TARGET:'Round '+round);
+  setT('sP',String(score.p));setT('sB',String(score.b));setT('rnd',SQON?'First to '+sqTarget(P.sqT):TEAM?'First to '+TEAM_TARGET:'Round '+round);
   const tShow=state==='freeze'?phaseT:Math.max(0,roundT);const m=Math.floor(tShow/60),s=Math.floor(tShow%60);setT('clock',m+':'+String(s).padStart(2,'0'));
   $('#clockBox').classList.toggle('low',state==='live'&&roundT<15);
   setT('hp',String(Math.max(0,P.hp)));setT('ar',String(P.armor));$('#hpBar').style.transform=`scaleX(${Math.max(0,P.hp)/100})`;$('#arBar').style.transform=`scaleX(${P.armor/100})`;
@@ -2912,6 +2929,7 @@ function refreshHUD(force){
   const bt=Math.ceil(buyUntil-now);setT('buyhint',canBuy()?('Press B to buy · '+bt+' s'):(state==='freeze'?'Get ready':'Buy time over'));
   setT('wname',w.name);
   if(w.melee){setT('mag','—');setT('res','');}else{setT('mag',String(a.mag));setT('res','/ '+a.res);}
+  {const bx=$('#ammoBox');if(bx)bx.classList.toggle('low',!w.melee&&a.mag<=Math.max(2,Math.ceil(w.mag*.25)));}
   $('#ammoBox').classList.toggle('empty',!w.melee&&a&&a.mag===0);$('#rl').hidden=!(P.reloading>0);
   if(buyOpen&&!canBuy()){closeBuy(true);}else if(buyOpen){setT('shopMoney','$'+P.money);setT('shopTime',canBuy()?(bt+' s left'):'Buy time over');}
 }
